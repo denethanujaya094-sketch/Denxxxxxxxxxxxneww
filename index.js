@@ -1,130 +1,95 @@
-?:::
-```javascript
-require("dotenv").config();
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason
+} = require("@whiskeysockets/baileys");
 
-const express = require("express");
-
-const app = express();
-app.use(express.json());
-
-const PORT = process.env.PORT || 3000;
+const P = require("pino");
+const os = require("os");
 
 const BOT_NAME = "DENEX MINI BOT";
 const OWNER_NAME = "Deneth Anujaya";
 
-const rents = new Map();
+async function startBot() {
+  const { state, saveCreds } =
+    await useMultiFileAuthState("./session");
 
-async function sendMessage(number, message) {
-    const url = `https://graph.facebook.com/${process.env.GRAPH_API_VERSION}/${process.env.PHONE_NUMBER_ID}/messages`;
+  const sock = makeWASocket({
+    auth: state,
+    logger: P({ level: "silent" }),
+    printQRInTerminal: false,
+    browser: ["DENEX MINI BOT", "Chrome", "1.0.0"]
+  });
 
-    const response = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Authorization": `Bearer ${process.env.WHATSAPP_TOKEN}`,
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            messaging_product: "whatsapp",
-            to: number,
-            type: "text",
-            text: { body: message }
-        })
-    });
+  sock.ev.on("creds.update", saveCreds);
 
-    return response.json();
-}
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect } = update;
 
-app.get("/webhook", (req, res) => {
-    const mode = req.query["hub.mode"];
-    const token = req.query["hub.verify_token"];
-    const challenge = req.query["hub.challenge"];
-
-    if (
-        mode === "subscribe" &&
-        token === process.env.VERIFY_TOKEN
-    ) {
-        return res.status(200).send(challenge);
+    if (connection === "open") {
+      console.log("DENEX MINI BOT CONNECTED!");
     }
 
-    res.sendStatus(403);
-});
+    if (connection === "close") {
+      const code = lastDisconnect?.error?.output?.statusCode;
 
-app.post("/webhook", async (req, res) => {
-    res.sendStatus(200);
+      if (code !== DisconnectReason.loggedOut) {
+        startBot();
+      }
+    }
+  });
 
-    try {
-        const entry = req.body.entry?.[0];
-        const changes = entry?.changes?.[0];
-        const messages = changes?.value?.messages;
+  sock.ev.on("messages.upsert", async ({ messages }) => {
+    const msg = messages[0];
 
-        if (!messages) return;
+    if (!msg.message || msg.key.fromMe) return;
 
-        for (const msg of messages) {
-            if (msg.type !== "text") continue;
+    const from = msg.key.remoteJid;
 
-            const number = msg.from;
-            const command = msg.text.body.trim().toLowerCase();
+    const text =
+      msg.message.conversation ||
+      msg.message.extendedTextMessage?.text ||
+      "";
 
-            if (command === ".menu") {
-                await sendMessage(number,
-`🐉 ${BOT_NAME}
+    const command = text.trim().toLowerCase();
+
+    if (command === ".menu") {
+      await sock.sendMessage(from, {
+        text: `🐉 ${BOT_NAME}
 
 ╭━━━「 MAIN MENU 」━━━╮
-┃
 ┃ .menu
 ┃ .ping
 ┃ .owner
 ┃ .rent
 ┃ .rentlist
 ┃ .rentover
-┃
 ╰━━━━━━━━━━━━━━━━━━╯
 
-Owner: ${OWNER_NAME}`);
-            }
-
-            else if (command === ".ping") {
-                await sendMessage(number, "🏓 DENEX MINI BOT is Online!");
-            }
-
-            else if (command === ".owner") {
-                await sendMessage(number,
-`👑 BOT OWNER
-
-Name: ${OWNER_NAME}
-Bot: ${BOT_NAME}`);
-            }
-
-            else if (command === ".rent") {
-                await sendMessage(number,
-"💎 DENEX RENT SYSTEM\n\nRental information සඳහා Owner සම්බන්ධ කරගන්න.");
-            }
-
-            else if (command === ".rentlist") {
-                const list = [...rents.keys()];
-
-                await sendMessage(number,
-                    list.length
-                    ? "📋 ACTIVE RENT LIST\n" + list.join("\n")
-                    : "📋 දැනට Active Rentals නැත."
-                );
-            }
-
-            else if (command === ".rentover") {
-                await sendMessage(number,
-"⚠️ Rent එක අවසන් කිරීමට Owner Authorization අවශ්‍යයි.");
-            }
-        }
-    } catch (error) {
-        console.error("Bot Error:", error);
+👑 Owner: ${OWNER_NAME}`
+      });
     }
-});
 
-app.get("/", (req, res) => {
-    res.send(`${BOT_NAME} is Running!`);
-});
+    else if (command === ".ping") {
+      const start = Date.now();
 
-app.listen(PORT, () => {
-    console.log(`${BOT_NAME} Started on Port ${PORT}`);
-});
-```
+      await sock.sendMessage(from, {
+        text: `🏓 DENEX MINI BOT ONLINE\n⚡ Speed: ${Date.now() - start}ms`
+      });
+    }
+
+    else if (command === ".owner") {
+      await sock.sendMessage(from, {
+        text: `👑 BOT OWNER\n\nName: ${OWNER_NAME}\nBot: ${BOT_NAME}`
+      });
+    }
+
+    else if (command === ".rent") {
+      await sock.sendMessage(from, {
+        text: "💎 DENEX RENT SYSTEM\n\nContact Owner for rental information."
+      });
+    }
+  });
+}
+
+startBot().catch(console.error);
