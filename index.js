@@ -4,11 +4,7 @@ const {
   DisconnectReason
 } = require("@whiskeysockets/baileys");
 
-const P = require("pino");
-const os = require("os");
-
-const BOT_NAME = "DENEX MINI BOT";
-const OWNER_NAME = "Deneth Anujaya";
+const pino = require("pino");
 
 async function startBot() {
   const { state, saveCreds } =
@@ -16,9 +12,8 @@ async function startBot() {
 
   const sock = makeWASocket({
     auth: state,
-    logger: P({ level: "silent" }),
-    printQRInTerminal: false,
-    browser: ["DENEX MINI BOT", "Chrome", "1.0.0"]
+    logger: pino({ level: "silent" }),
+    printQRInTerminal: false
   });
 
   sock.ev.on("creds.update", saveCreds);
@@ -42,51 +37,28 @@ async function startBot() {
   sock.ev.on("messages.upsert", async ({ messages }) => {
     const msg = messages[0];
 
-    if (!msg.message || msg.key.fromMe) return;
+    if (!msg?.message || msg.key.fromMe) return;
 
     const from = msg.key.remoteJid;
-
     const text =
       msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      "";
+      msg.message.extendedTextMessage?.text || "";
 
-    const command = text.trim().toLowerCase();
-
-    if (command === ".menu") {
+    if (text === ".menu") {
       await sock.sendMessage(from, {
-        text: `🐉 ${BOT_NAME}
-
-╭━━━「 MAIN MENU 」━━━╮
-┃ .menu
-┃ .ping
-┃ .owner
-┃ .rent
-┃ .rentlist
-┃ .rentover
-╰━━━━━━━━━━━━━━━━━━╯
-
-👑 Owner: ${OWNER_NAME}`
+        text: "🐉 DENEX MINI BOT\n\n.menu\n.ping\n.owner\n.rent\n.rentlist\n.rentover"
       });
     }
 
-    else if (command === ".ping") {
-      const start = Date.now();
-
+    if (text === ".ping") {
       await sock.sendMessage(from, {
-        text: `🏓 DENEX MINI BOT ONLINE\n⚡ Speed: ${Date.now() - start}ms`
+        text: "🏓 DENEX MINI BOT ONLINE!"
       });
     }
 
-    else if (command === ".owner") {
+    if (text === ".owner") {
       await sock.sendMessage(from, {
-        text: `👑 BOT OWNER\n\nName: ${OWNER_NAME}\nBot: ${BOT_NAME}`
-      });
-    }
-
-    else if (command === ".rent") {
-      await sock.sendMessage(from, {
-        text: "💎 DENEX RENT SYSTEM\n\nContact Owner for rental information."
+        text: "👑 Owner: Deneth Anujaya"
       });
     }
   });
